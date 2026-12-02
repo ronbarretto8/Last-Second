@@ -1,0 +1,6 @@
+{
+  "name": "The Last Second",
+  "description": "A cinematic third-person 3D time-loop adventure game set in the mountain town of Ashbourne, starring Elias Vane and his time-sensitive companion dog Morrow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
