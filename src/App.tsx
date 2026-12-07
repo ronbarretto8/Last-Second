@@ -16,30 +16,38 @@ import {
 } from './game/saveSystem';
 import {
   AbilityId,
+  BossId,
   ChapterId,
   DialogueChoice,
   DialogueLine,
-  DogCommand,
   EndingId,
   GameScreen,
   GameSettings,
   HudSnapshot,
   PlayerProgress,
+  WeaponId,
 } from './types/game';
 
 const INITIAL_HUD: HudSnapshot = {
-  regionName: 'Ashbourne — The Hometown',
-  chapterTitle: 'Chapter I — A Normal Day',
-  cycleClock: '08:15 AM',
-  loopInstability: 0.05,
-  dogCommand: 'follow',
-  dogStateText: 'Following Close',
-  dogDistance: 2.0,
+  regionName: 'Ashbourne — Floating Citadel',
+  chapterTitle: 'Chapter I — The Day That Never Ends',
+  interiorName: null,
+  cycleClock: '08:30 AM',
+  cycleMinutes: 510,
+  timePhase: 'day',
+  loopCount: 1,
+  hp: 100,
+  maxHp: 100,
+  stamina: 100,
+  maxStamina: 100,
+  isGliding: false,
+  isBlocking: false,
   isCrouching: false,
-  isSprinting: false,
+  activeWeapon: 'dawnblade',
   activePrompt: null,
-  cooldowns: { recall: 0, echo: 0, instinct: 0, pulse: 0 },
+  cooldowns: { spirit_sight: 0, time_recall: 0, wind_surge: 0, light_pulse: 0 },
   activeAbility: null,
+  boss: null,
   toastMessage: null,
 };
 
@@ -56,7 +64,7 @@ export default function App() {
   const [dialogueIndex, setDialogueIndex] = useState(0);
   const [afterDialogueAction, setAfterDialogueAction] = useState<(() => void) | null>(null);
   const [whiteoutActive, setWhiteoutActive] = useState(false);
-  const [endingId, setEndingId] = useState<EndingId>('world_without_yesterday');
+  const [endingId, setEndingId] = useState<EndingId>('the_last_second');
   const [saveTick, setSaveTick] = useState(0);
 
   const progressRef = useRef(progress);
@@ -75,10 +83,7 @@ export default function App() {
     setAfterDialogueAction(() => onComplete || null);
     const engine = engineRef.current;
     if (engine) {
-      engine.setMode({
-        cutscene: true,
-        cameraPreset: lines[0]?.cameraPreset || 'closeup_elias',
-      });
+      engine.setCutscene(true, lines[0]?.cameraPreset || 'closeup_aeren');
       engine.sound.playUiCue('dialogue');
     }
   }, []);
@@ -88,7 +93,7 @@ export default function App() {
     setDialogueIndex(0);
     const cb = afterDialogueAction;
     setAfterDialogueAction(null);
-    engineRef.current?.setMode({ cutscene: false, cameraPreset: null });
+    engineRef.current?.setCutscene(false, null);
     if (cb) cb();
   }, [afterDialogueAction]);
 
@@ -128,35 +133,137 @@ export default function App() {
       const next = {
         ...prev,
         collectedIds: [...prev.collectedIds, colId],
-        morrowBond: Math.min(100, prev.morrowBond + 5),
+        lyraTrust: Math.min(100, prev.lyraTrust + 6),
       };
       saveToSlot(0, next);
       return next;
     });
   }, []);
 
-  const advanceToChapter = useCallback((nextChapter: ChapterId, unlockAbilities: AbilityId[] = []) => {
-    const ch = CHAPTERS[nextChapter];
-    setProgress((prev) => {
-      const unlockedChapters = prev.unlockedChapters.includes(nextChapter)
-        ? prev.unlockedChapters
-        : ([...prev.unlockedChapters, nextChapter] as ChapterId[]);
-      const mergedAbilities = Array.from(new Set([...prev.unlockedAbilities, ...unlockAbilities])) as AbilityId[];
-      const next: PlayerProgress = {
-        ...prev,
-        chapter: nextChapter,
-        levelId: ch.levelId,
-        unlockedChapters,
-        unlockedAbilities: mergedAbilities,
-      };
-      saveToSlot(0, next);
-      return next;
-    });
-    engineRef.current?.loadLevel(ch.levelId, nextChapter, false);
-    engineRef.current?.showToast(`${ch.title} — ${ch.regionName}`, 4.5);
+  const advanceToChapter = useCallback(
+    (nextChapter: ChapterId, unlockWeapons: WeaponId[] = [], unlockAbilities: AbilityId[] = []) => {
+      const ch = CHAPTERS[nextChapter];
+      setProgress((prev) => {
+        const unlockedChapters = prev.unlockedChapters.includes(nextChapter)
+          ? prev.unlockedChapters
+          : ([...prev.unlockedChapters, nextChapter] as ChapterId[]);
+        const mergedWeapons = Array.from(new Set([...prev.unlockedWeapons, ...unlockWeapons])) as WeaponId[];
+        const mergedAbilities = Array.from(new Set([...prev.unlockedAbilities, ...unlockAbilities])) as AbilityId[];
+        const next: PlayerProgress = {
+          ...prev,
+          chapter: nextChapter,
+          levelId: ch.levelId,
+          unlockedChapters,
+          unlockedWeapons: mergedWeapons,
+          unlockedAbilities: mergedAbilities,
+        };
+        saveToSlot(0, next);
+        return next;
+      });
+      engineRef.current?.loadLevel(ch.levelId, false);
+      engineRef.current?.showToast(`${ch.title} — ${ch.regionName}`, 4.5);
+    },
+    []
+  );
+
+  const handleBossDefeated = useCallback(
+    (bossId: BossId) => {
+      const engine = engineRef.current;
+      setProgress((prev) => {
+        if (prev.defeatedBosses.includes(bossId)) return prev;
+        const defeatedBosses = [...prev.defeatedBosses, bossId];
+        const unlockedChapters = [...prev.unlockedChapters];
+        const unlockedWeapons = [...prev.unlockedWeapons];
+        const unlockedAbilities = [...prev.unlockedAbilities];
+
+        const unlockCh = (c: ChapterId) => {
+          if (!unlockedChapters.includes(c)) unlockedChapters.push(c);
+        };
+        if (bossId === 'watcher') {
+          unlockCh(2);
+        } else if (bossId === 'rootbound') {
+          unlockCh(3);
+          if (!unlockedAbilities.includes('wind_surge')) unlockedAbilities.push('wind_surge');
+        } else if (bossId === 'conductor') {
+          unlockCh(4);
+          if (!unlockedAbilities.includes('time_recall')) unlockedAbilities.push('time_recall');
+        } else if (bossId === 'drowned_king') {
+          unlockCh(5);
+          if (!unlockedAbilities.includes('light_pulse')) unlockedAbilities.push('light_pulse');
+        } else if (bossId === 'starless_sentinel') {
+          unlockCh(6);
+        } else if (bossId === 'hollow_experiment') {
+          unlockCh(7);
+        } else if (bossId === 'wanderer') {
+          unlockCh(8);
+        }
+
+        const next: PlayerProgress = {
+          ...prev,
+          defeatedBosses,
+          unlockedChapters,
+          unlockedWeapons,
+          unlockedAbilities,
+        };
+        saveToSlot(0, next);
+        return next;
+      });
+
+      if (bossId === 'watcher') {
+        completeObjective('mq1_boss', 'mq_1');
+        startDialogue(DIALOGUES.ch1_watcher_defeated);
+      } else if (bossId === 'rootbound') {
+        completeObjective('mq2_boss', 'mq_2');
+        engine?.showToast('The Rootbound defeated! Unlocked Wind Surge (B) & Chapter III.');
+      } else if (bossId === 'conductor') {
+        completeObjective('mq3_boss', 'mq_3');
+        engine?.showToast('The Conductor defeated! Unlocked Time Recall (V) & Chapter IV.');
+      } else if (bossId === 'drowned_king') {
+        completeObjective('mq4_boss', 'mq_4');
+        engine?.showToast('The Drowned King defeated! Unlocked Light Pulse (N) & Chapter V.');
+      } else if (bossId === 'starless_sentinel') {
+        completeObjective('mq5_boss', 'mq_5');
+        setProgress((prev) => ({
+          ...prev,
+          abilityUpgrades: { ...prev.abilityUpgrades, staminaMaxBonus: prev.abilityUpgrades.staminaMaxBonus + 30 },
+        }));
+        engine?.showToast('The Starless Sentinel defeated! Flight Stamina upgraded & Chapter VI unlocked.');
+      } else if (bossId === 'hollow_experiment') {
+        completeObjective('mq6_boss', 'mq_6');
+        engine?.showToast('The Hollow Experiment defeated! Ascend to Chapter VII — The Fracture.');
+      } else if (bossId === 'wanderer') {
+        completeObjective('mq7_boss', 'mq_7');
+        unlockMemory('mem_wanderer_oath');
+        startDialogue(DIALOGUES.ch7_wanderer_unmasked);
+      } else if (bossId === 'first_keeper') {
+        completeObjective('mq8_boss', 'mq_8');
+        startDialogue(DIALOGUES.ch8_finale_choice);
+      }
+    },
+    [completeObjective, startDialogue, unlockMemory]
+  );
+
+  const handleLoopCollapse = useCallback(() => {
+    setWhiteoutActive(true);
+    window.setTimeout(() => {
+      setWhiteoutActive(false);
+      setProgress((prev) => {
+        const next: PlayerProgress = {
+          ...prev,
+          loopCount: prev.loopCount + 1,
+        };
+        saveToSlot(0, next);
+        return next;
+      });
+      const current = progressRef.current;
+      engineRef.current?.loadLevel(current.levelId, false);
+      engineRef.current?.showToast(
+        `Morning returns — Loop #${current.loopCount + 1}. Nobody remembers except Aeren.`,
+        4.6
+      );
+    }, 1500);
   }, []);
 
-  // Handle every interactive object, NPC, puzzle, and chapter transition
   const handleWorldInteract = useCallback(
     (actionId: string, entity: InteractiveEntity) => {
       const p = progressRef.current;
@@ -164,355 +271,352 @@ export default function App() {
       if (!engine) return;
 
       switch (actionId) {
-        case 'feed_morrow':
-          completeObjective('mq1_feed', 'mq_1');
-          entity.completed = true;
-          engine.sound.playBark(false);
-          setProgress((prev) => ({ ...prev, morrowBond: Math.min(100, prev.morrowBond + 5) }));
-          engine.showToast('You fill Morrow’s bowl. He eats happily and nudges your hand.');
+        // CH 1 ASHBOURNE
+        case 'talk_rowan':
+          completeObjective('mq1_witness', 'mq_1');
+          startDialogue(p.loopCount > 1 ? DIALOGUES.npc_merchant_loop_aware : DIALOGUES.npc_merchant_repeat);
           break;
 
-        case 'check_garage':
-          completeObjective('mq1_garage', 'mq_1');
-          entity.completed = true;
-          startDialogue([
-            {
-              speaker: 'Elias Vane',
-              role: 'Vane’s Garage',
-              cameraPreset: 'closeup_elias',
-              text: 'Tools are right where Dad left them... Wait—the digital timing gauge on the lift is frozen at 11:47 too.',
-            },
-          ]);
+        case 'talk_fountain_girl':
+          completeObjective('mq1_witness', 'mq_1');
+          startDialogue(DIALOGUES.npc_girl_whisper);
           break;
 
-        case 'mara_ch1':
-          completeObjective('mq1_square', 'mq_1');
-          if (p.collectedIds.includes('col_photo_1998') && !p.completedObjectives.includes('sq1_return')) {
-            completeObjective('sq1_return', 'sq_missing_photo');
-            unlockMemory('mem_1998_photo');
-            setProgress((prev) => ({ ...prev, morrowBond: Math.min(100, prev.morrowBond + 10) }));
+        case 'talk_mira':
+          completeObjective('mq1_witness', 'mq_1');
+          if (p.collectedIds.includes('col_charm_kiln') && !p.completedObjectives.includes('rq1_return')) {
+            completeObjective('rq1_return', 'rq_cup_echo');
+            unlockMemory('mem_market_morning');
+            setProgress((prev) => ({
+              ...prev,
+              flags: { ...prev.flags, cup_resolved: true },
+              abilityUpgrades: { ...prev.abilityUpgrades, bladeDamageBonus: prev.abilityUpgrades.bladeDamageBonus + 6 },
+            }));
             startDialogue([
               {
-                speaker: 'Mara Whitlock',
-                role: 'Town Archivist',
+                speaker: 'Mira (Ceramicist Spirit)',
+                role: 'Ashbourne Plaza',
                 cameraPreset: 'closeup_npc',
-                text: 'You found it! Look closely behind the lamp post, Elias. That’s Morrow—taken in 1998, long before you ever met him.',
+                text: 'My kiln charm! For the first time since the bell rang, my hands remember yesterday. Take my blessing—strike with Dawnblade.',
               },
             ]);
           } else {
-            startDialogue(DIALOGUES.npc_mara_ch1);
-          }
-          break;
-
-        case 'clara_ch1':
-          startDialogue(DIALOGUES.npc_clara_ch1);
-          break;
-
-        case 'hollis_ch1':
-          if (p.completedObjectives.includes('sq5_inspect') && !p.completedObjectives.includes('sq5_report')) {
-            completeObjective('sq5_report', 'sq_broken_clock');
-            setProgress((prev) => ({ ...prev, morrowBond: Math.min(100, prev.morrowBond + 8) }));
             startDialogue([
               {
-                speaker: 'Mayor Hollis',
-                role: 'Mayor of Ashbourne',
+                speaker: 'Mira (Ceramicist Spirit)',
+                role: 'Ashbourne Plaza',
                 cameraPreset: 'closeup_npc',
-                text: 'The escapement isn’t even jammed—it’s magnetized? Oddest thing I’ve heard, Elias. Thank you for checking it.',
+                text: 'Watch the porcelain cup... it shatters and reforms before I can even finish a breath. If only my kiln charm from Aeren’s Home attic survived...',
               },
             ]);
-          } else {
-            startDialogue(DIALOGUES.npc_hollis_ch1);
           }
           break;
 
-        case 'leo_ch1':
-          startDialogue(DIALOGUES.npc_leo_ch1);
-          break;
-
-        case 'inspect_clock':
-          completeObjective('sq5_inspect', 'sq_broken_clock');
-          engine.showToast('The clock gears hum violently, pinned magnetically at 11:47.');
-          break;
-
-        case 'collect_photo_1998':
-          unlockCollectible('col_photo_1998');
-          completeObjective('sq1_find', 'sq_missing_photo');
+        case 'collect_kiln_charm':
+          unlockCollectible('col_charm_kiln');
+          completeObjective('rq1_home', 'rq_cup_echo');
           entity.completed = true;
           entity.mesh.visible = false;
-          engine.showToast('Found 1998 Photograph behind the Chapel! Return to Mara.');
+          engine.showToast('Found Glazed Kiln Charm! Return to Mira in the plaza.');
           break;
 
-        case 'trigger_lantern_festival':
-          completeObjective('mq1_lantern', 'mq_1');
-          startDialogue(DIALOGUES.festival_1147, () => {
-            setWhiteoutActive(true);
-            engine.triggerWhiteoutCatastrophe();
-            window.setTimeout(() => {
-              setWhiteoutActive(false);
-              advanceToChapter(2);
-              startDialogue(DIALOGUES.ch2_wake_reset);
-            }, 1900);
+        case 'ash_dawn_shrine':
+          entity.completed = true;
+          entity.mesh.visible = false;
+          setProgress((prev) => ({
+            ...prev,
+            abilityUpgrades: { ...prev.abilityUpgrades, staminaMaxBonus: prev.abilityUpgrades.staminaMaxBonus + 25 },
+          }));
+          engine.showToast('Dawn Shrine Blessing: Max Flight Stamina +25!');
+          break;
+
+        case 'meet_rooftop_figure':
+          completeObjective('mq1_figure', 'mq_1');
+          entity.completed = true;
+          startDialogue(DIALOGUES.meet_rooftop_figure);
+          break;
+
+        case 'read_clocktower_mural':
+          completeObjective('mq1_clocktower', 'mq_1');
+          unlockCollectible('col_mural_clocktower');
+          entity.completed = true;
+          engine.enterInterior('outside');
+          engine.advanceTimeTo(1424); // 11:44 PM
+          startDialogue(DIALOGUES.clocktower_mural, () => {
+            engine.startBossEncounter();
           });
           break;
 
-        // CHAPTER 2 — GREYLINE
-        case 'greyline_station':
-          completeObjective('mq2_station', 'mq_2');
-          entity.completed = true;
-          engine.showToast('Dispatch ledger dated yesterday—crossed out and stamped 11:47.');
-          break;
-
-        case 'greyline_rockslide':
-          if (!p.unlockedAbilities.includes('recall')) {
-            startDialogue(DIALOGUES.ch2_rockslide_saved, () => {
-              setProgress((prev) => {
-                const unlockedAbilities = prev.unlockedAbilities.includes('recall')
-                  ? prev.unlockedAbilities
-                  : ([...prev.unlockedAbilities, 'recall'] as AbilityId[]);
-                const next = { ...prev, unlockedAbilities };
-                saveToSlot(0, next);
-                return next;
-              });
-              completeObjective('mq2_tunnel', 'mq_2');
-              engine.triggerAbility('recall');
-            });
+        case 'travel_hollow_pines':
+          if (!p.defeatedBosses.includes('watcher')) {
+            engine.showToast('Enter the Clocktower Vault and defeat The Watcher first.');
           } else {
-            engine.showToast('Press Q near the boulders to rewind the rockslide!');
+            advanceToChapter(2, ['dawnblade', 'aegis'], ['spirit_sight']);
           }
           break;
 
-        case 'greyline_trestle':
-          engine.triggerAbility('recall');
-          completeObjective('mq2_bridge', 'mq_2');
+        // CH 2 HOLLOW PINES
+        case 'talk_kaelen':
+          completeObjective('mq2_kaelen', 'mq_2');
+          if (!p.unlockedWeapons.includes('sunbow')) {
+            setProgress((prev) => ({ ...prev, unlockedWeapons: [...prev.unlockedWeapons, 'sunbow'] }));
+          }
+          if (p.collectedIds.includes('col_astrolabe_kaelen') && !p.completedObjectives.includes('rq2_return')) {
+            completeObjective('rq2_return', 'rq_kaelen_compass');
+            unlockMemory('mem_edge_of_sky');
+            setProgress((prev) => ({
+              ...prev,
+              flags: { ...prev.flags, kaelen_resolved: true },
+              abilityUpgrades: {
+                ...prev.abilityUpgrades,
+                bowDamageBonus: prev.abilityUpgrades.bowDamageBonus + 5,
+                staminaMaxBonus: prev.abilityUpgrades.staminaMaxBonus + 35,
+              },
+            }));
+            engine.showToast('Restored Kaelen’s Memory! Sunbow & Stamina Upgraded.');
+          } else {
+            startDialogue(DIALOGUES.ch2_kaelen_meet);
+          }
+          break;
+
+        case 'inspect_hp_settlement':
+          completeObjective('mq2_settlement', 'mq_2');
           entity.completed = true;
+          engine.showToast('Vanished settlement notes: "Do not trust the shadow trees after sunset."');
           break;
 
-        case 'sq_forgotten_signal':
-          completeObjective('sq3_mast', 'sq_forgotten_signal');
-          unlockMemory('mem_evac_signal');
-          entity.completed = true;
-          setProgress((prev) => ({ ...prev, morrowBond: Math.min(100, prev.morrowBond + 10) }));
-          engine.showToast('Side Quest Complete: The Forgotten Signal!');
-          break;
-
-        case 'collect_shard_greyline':
-          unlockCollectible('col_shard_greyline');
-          entity.completed = true;
-          entity.mesh.visible = false;
-          engine.showToast('Collected Temporal Shard: North Tunnel.');
-          break;
-
-        case 'enter_chapter_3':
-          advanceToChapter(3, ['recall', 'echo', 'instinct']);
-          startDialogue(DIALOGUES.ch3_mara_archive);
-          break;
-
-        // CHAPTER 3 — HOLLOW PINES
-        case 'pines_totems':
-          completeObjective('mq3_echo', 'mq_3');
-          completeObjective('mq3_totem', 'mq_3');
-          entity.completed = true;
-          engine.triggerAbility('instinct');
-          engine.showToast('Totem symbols aligned! The Survey Bunker hatch unlocks.');
-          break;
-
-        case 'pines_bunker':
-          completeObjective('mq3_bunker', 'mq_3');
-          unlockCollectible('col_rec_bunker');
-          entity.completed = true;
-          engine.showToast('Recovered Archive Reel #07 from the Survey Bunker.');
-          break;
-
-        case 'sq_footprints_pines':
-          completeObjective('sq2_cabin', 'sq_footprints_pines');
-          entity.completed = true;
-          setProgress((prev) => ({
-            ...prev,
-            morrowBond: Math.min(100, prev.morrowBond + 12),
-            abilityUpgrades: { ...prev.abilityUpgrades, instinctRangeBonus: 20 },
-          }));
-          engine.showToast('Side Quest Complete: Footprints in the Pines! (Instinct Range Upgraded)');
-          break;
-
-        case 'enter_chapter_4':
-          advanceToChapter(4, ['recall', 'echo', 'instinct', 'pulse']);
-          break;
-
-        // CHAPTER 4 — STILLWATER
-        case 'stillwater_pulse':
-          engine.triggerAbility('pulse');
-          completeObjective('mq4_pulse', 'mq_4');
-          break;
-
-        case 'stillwater_lighthouse':
-          completeObjective('mq4_lighthouse', 'mq_4');
-          entity.completed = true;
-          engine.sound.playUiCue('quest');
-          engine.showToast('Morrow flips the Lighthouse turbine! The beacon sweeps across Stillwater.');
-          break;
-
-        case 'stillwater_tape':
-          completeObjective('mq4_tape', 'mq_4');
-          unlockCollectible('col_rec_lake');
-          unlockMemory('mem_daniel_tape');
+        case 'collect_astrolabe':
+          unlockCollectible('col_astrolabe_kaelen');
+          completeObjective('rq2_astro', 'rq_kaelen_compass');
           entity.completed = true;
           entity.mesh.visible = false;
-          startDialogue(DIALOGUES.ch4_daniel_tape);
+          engine.showToast('Found Kaelen’s Brass Astrolabe! Bring it back to him.');
           break;
 
-        case 'sq_lighthouse_keeper':
-          completeObjective('sq7_journal', 'sq_lighthouse_keeper');
+        case 'travel_greyline':
+          if (!p.defeatedBosses.includes('rootbound')) {
+            engine.showToast('Destroy the 3 Corrupted Growths and defeat The Rootbound first.');
+          } else {
+            advanceToChapter(3, ['dawnblade', 'sunbow', 'aegis'], ['spirit_sight', 'wind_surge', 'time_recall']);
+          }
+          break;
+
+        // CH 3 GREYLINE
+        case 'inspect_ghost_train':
+          completeObjective('mq3_train', 'mq_3');
           entity.completed = true;
-          setProgress((prev) => ({ ...prev, morrowBond: Math.min(100, prev.morrowBond + 10) }));
-          engine.showToast('Side Quest Complete: The Lighthouse Keeper!');
+          engine.showToast('Faceless passengers sit motionless inside the sky-train.');
           break;
 
-        case 'enter_chapter_5':
-          advanceToChapter(5, ['recall', 'echo', 'instinct', 'pulse']);
-          break;
-
-        // CHAPTER 5 — THE SUMMIT
-        case 'summit_workshop':
-          completeObjective('mq5_workshop', 'mq_5');
-          completeObjective('sq4_toolbox', 'sq_fathers_workshop');
-          unlockCollectible('col_photo_workshop');
+        case 'read_terminal_archive':
+          completeObjective('mq3_terminal', 'mq_3');
+          unlockCollectible('col_ledger_greyline');
+          unlockMemory('mem_prior_rememberers');
           entity.completed = true;
-          entity.mesh.visible = false;
-          setProgress((prev) => ({
-            ...prev,
-            morrowBond: Math.min(100, prev.morrowBond + 15),
-            abilityUpgrades: { ...prev.abilityUpgrades, recallDurationBonus: 6 },
-          }));
-          engine.showToast('Found Daniel’s Workshop Notes & Blueprint! (Recall Upgraded)');
+          startDialogue(DIALOGUES.ch3_terminal_discover);
           break;
 
-        case 'summit_conduit':
-          engine.triggerAbility('recall');
-          completeObjective('mq5_conduit', 'mq_5');
+        case 'recall_greyline_plaque':
+          completeObjective('rq3_plaque', 'rq_vespera_ticket');
+          engine.showToast('Restored the Greyline Departure List! Speak with Vespera.');
+          break;
+
+        case 'talk_vespera':
+          if (p.completedObjectives.includes('rq3_plaque')) {
+            completeObjective('rq3_vespera', 'rq_vespera_ticket');
+            setProgress((prev) => ({
+              ...prev,
+              flags: { ...prev.flags, vespera_resolved: true },
+              abilityUpgrades: { ...prev.abilityUpgrades, recallRangeBonus: prev.abilityUpgrades.recallRangeBonus + 6 },
+            }));
+            engine.showToast('Vespera honors the 17 lost travelers. Time Recall range upgraded!');
+          } else {
+            startDialogue([
+              {
+                speaker: 'Vespera',
+                role: 'Greyline Signalist',
+                cameraPreset: 'closeup_npc',
+                text: 'Don’t touch the shattered timetable plaque if you value your sanity... Unless you can rewind it with Time Recall (V).',
+              },
+            ]);
+          }
+          break;
+
+        case 'travel_stillwater':
+          if (!p.defeatedBosses.includes('conductor')) {
+            engine.showToast('Break the Rail Anchors and defeat The Conductor first.');
+          } else {
+            advanceToChapter(4, ['dawnblade', 'sunbow', 'aegis'], ['spirit_sight', 'wind_surge', 'time_recall', 'light_pulse']);
+          }
+          break;
+
+        // CH 4 STILLWATER
+        case 'inspect_stillwater_mirror':
+          completeObjective('mq4_lake', 'mq_4');
           entity.completed = true;
+          startDialogue(DIALOGUES.ch4_lyra_lake);
           break;
 
-        case 'confront_wren':
-          completeObjective('mq5_wren', 'mq_5');
-          unlockMemory('mem_wren_grief');
-          startDialogue(DIALOGUES.ch5_wren_confront);
-          break;
-
-        case 'enter_chapter_6':
-          advanceToChapter(6, ['recall', 'echo', 'instinct', 'pulse']);
-          break;
-
-        // CHAPTER 6 — THE FRACTURE
-        case 'fracture_pulse':
-          engine.triggerAbility('pulse');
-          completeObjective('mq6_bridges', 'mq_6');
-          break;
-
-        case 'fracture_bell':
-          engine.triggerAbility('recall');
-          completeObjective('mq6_bell', 'mq_6');
-          entity.completed = true;
-          break;
-
-        case 'collect_shard_fracture':
-          unlockCollectible('col_shard_fracture');
-          entity.completed = true;
-          entity.mesh.visible = false;
-          engine.showToast('Collected Submerged Square Temporal Shard.');
-          break;
-
-        case 'enter_chapter_7':
-          completeObjective('mq6_rift', 'mq_6');
-          advanceToChapter(7, ['recall', 'echo', 'instinct', 'pulse']);
-          break;
-
-        // CHAPTER 7 — THE LAST GOOD MORNING
-        case 'mara_ch7':
+        case 'talk_corin':
           startDialogue([
             {
-              speaker: 'Mara Whitlock',
-              role: 'Town Archivist',
+              speaker: 'Corin of the Lake',
+              role: 'Remnant',
               cameraPreset: 'closeup_npc',
-              text: 'Whatever happens beneath the mountain tonight, Elias... thank you for not leaving Ashbourne trapped in yesterday.',
+              text: 'Elarion is peaceful, isn’t it? Why does my reflection show chains beneath the water? Cast Light Pulse (N) by the lake.',
             },
           ]);
           break;
 
-        case 'clara_ch7':
-          completeObjective('sq6_get', 'sq_last_letter');
+        case 'ring_sunken_bell':
+          completeObjective('rq4_bell', 'rq_corin_reflection');
+          unlockMemory('mem_true_sky');
+          entity.completed = true;
+          setProgress((prev) => ({
+            ...prev,
+            flags: { ...prev.flags, corin_resolved: true },
+            abilityUpgrades: { ...prev.abilityUpgrades, bladeDamageBonus: prev.abilityUpgrades.bladeDamageBonus + 8 },
+          }));
+          engine.sound.playBellToll();
+          engine.showToast('The Sunken Bell tolls! Dawnblade Damage +8.');
+          break;
+
+        case 'collect_stillwater_shard':
+          completeObjective('mq4_vault', 'mq_4');
+          unlockCollectible('col_shard_stillwater');
+          entity.completed = true;
+          entity.mesh.visible = false;
+          engine.showToast('Touched the Mirror Shard! The Drowned King awaits outside.');
+          break;
+
+        case 'travel_summit':
+          if (!p.defeatedBosses.includes('drowned_king')) {
+            engine.showToast('Defeat The Drowned King across Stillwater Lake first.');
+          } else {
+            advanceToChapter(5);
+          }
+          break;
+
+        // CH 5 THE SUMMIT
+        case 'read_summit_ledger':
+          completeObjective('mq5_records', 'mq_5');
+          entity.completed = true;
+          engine.showToast('Star-Ledger: "Every falling star is a human memory dissolving into the Heart of Dawn."');
+          break;
+
+        case 'talk_wanderer_ch5':
+          completeObjective('mq5_wanderer', 'mq_5');
+          startDialogue(DIALOGUES.ch5_wanderer_warning);
+          break;
+
+        case 'talk_seraphina':
+          if (p.collectedIds.includes('col_prism_summit')) {
+            completeObjective('rq5_prism', 'rq_seraphina_stars');
+            setProgress((prev) => ({
+              ...prev,
+              flags: { ...prev.flags, seraphina_resolved: true },
+              abilityUpgrades: {
+                ...prev.abilityUpgrades,
+                bowDamageBonus: prev.abilityUpgrades.bowDamageBonus + 8,
+                staminaMaxBonus: prev.abilityUpgrades.staminaMaxBonus + 25,
+              },
+            }));
+            engine.showToast('Seraphina aligns the Fallen Star! Sunbow & Stamina upgraded.');
+          } else {
+            startDialogue([
+              {
+                speaker: 'Seraphina',
+                role: 'Astronomer Remnant',
+                cameraPreset: 'closeup_npc',
+                text: 'Every falling star whispers someone’s forgotten name. Glide East on the Wind Updrafts and bring me the Fallen Memory Star.',
+              },
+            ]);
+          }
+          break;
+
+        case 'collect_fallen_prism':
+          unlockCollectible('col_prism_summit');
+          completeObjective('rq5_prism', 'rq_seraphina_stars');
+          entity.completed = true;
+          entity.mesh.visible = false;
+          engine.showToast('Claimed Fallen Memory Star!');
+          break;
+
+        case 'travel_hourglass':
+          if (!p.defeatedBosses.includes('starless_sentinel')) {
+            engine.showToast('Defeat The Starless Sentinel atop the Observatory sky-arena first.');
+          } else {
+            advanceToChapter(6);
+          }
+          break;
+
+        // CH 6 THE HOURGLASS
+        case 'play_keeper_audio':
+          completeObjective('mq6_labs', 'mq_6');
+          unlockCollectible('col_log_origin');
+          entity.completed = true;
+          engine.showToast('Audio Log: "Subject 00... my daughter’s heartbeat faded before sunrise."');
+          break;
+
+        case 'trigger_origin_truth':
+          completeObjective('mq6_truth', 'mq_6');
+          unlockMemory('mem_keeper_daughter');
+          entity.completed = true;
+          startDialogue(DIALOGUES.ch6_origin_truth, () => {
+            engine.startBossEncounter();
+          });
+          break;
+
+        case 'travel_fracture':
+          if (!p.defeatedBosses.includes('hollow_experiment')) {
+            engine.showToast('Defeat The Hollow Experiment first.');
+          } else {
+            advanceToChapter(7);
+          }
+          break;
+
+        // CH 7 THE FRACTURE
+        case 'talk_fracture_citizens':
+          completeObjective('mq7_citizens', 'mq_7');
           startDialogue([
             {
-              speaker: 'Clara Mercer',
-              role: 'Timberline Cafe',
+              speaker: 'Elder Rowan',
+              role: 'Remembering Citizen',
               cameraPreset: 'closeup_npc',
-              text: 'Elias, if you walk down by the lake before you go... could you leave this letter on the memorial bench for my brother? I finally wrote what I couldn’t say.',
+              text: 'The sky is splitting open... and I remember every single morning, Aeren. Please—don’t trap us in yesterday forever.',
             },
           ]);
           break;
 
-        case 'place_clara_letter':
-          if (p.completedObjectives.includes('sq6_get')) {
-            completeObjective('sq6_place', 'sq_last_letter');
-            unlockMemory('mem_clara_letter');
-            entity.completed = true;
-            setProgress((prev) => ({ ...prev, morrowBond: Math.min(100, prev.morrowBond + 12) }));
-            engine.showToast('Side Quest Complete: The Last Letter.');
+        case 'trigger_lyra_confession':
+          completeObjective('mq7_lyra', 'mq_7');
+          unlockCollectible('col_ribbon_lyra');
+          startDialogue(DIALOGUES.ch7_lyra_confession);
+          break;
+
+        case 'travel_final_hour':
+          if (!p.defeatedBosses.includes('wanderer')) {
+            engine.showToast('Overcome The Wanderer across the floating bridge first.');
           } else {
-            engine.showToast('Speak with Clara at Timberline Cafe first.');
+            advanceToChapter(8);
           }
           break;
 
-        case 'before_we_forget':
-          completeObjective('mq7_walk', 'mq_7');
-          completeObjective('sq8_porch', 'sq_before_we_forget');
+        // CH 8 FINAL HOUR
+        case 'confront_first_keeper':
+          completeObjective('mq8_approach', 'mq_8');
           entity.completed = true;
-          engine.petMorrow();
-          setProgress((prev) => ({ ...prev, morrowBond: Math.min(100, prev.morrowBond + 20) }));
-          engine.showToast('Side Quest Complete: Before We Forget. Morrow rests his head on your knee.');
+          startDialogue(DIALOGUES.ch8_keeper_confront, () => {
+            engine.startBossEncounter();
+          });
           break;
 
-        case 'play_daniel_final':
-          completeObjective('mq7_tape', 'mq_7');
-          unlockCollectible('col_rec_final');
-          unlockMemory('mem_morrow_sacrifice');
-          entity.completed = true;
-          entity.mesh.visible = false;
-          startDialogue(DIALOGUES.ch7_daniel_final);
-          break;
-
-        case 'enter_chapter_8':
-          completeObjective('mq7_gate', 'mq_7');
-          advanceToChapter(8, ['recall', 'echo', 'instinct', 'pulse']);
-          break;
-
-        // CHAPTER 8 — THE HOURGLASS FINALE
-        case 'hg_rod':
-          engine.triggerAbility('recall');
-          completeObjective('mq8_rods', 'mq_8');
-          entity.completed = true;
-          break;
-
-        case 'hg_catwalk':
-          engine.triggerAbility('pulse');
-          completeObjective('mq8_catwalk', 'mq_8');
-          break;
-
-        case 'hg_anchor':
-          completeObjective('mq8_anchor', 'mq_8');
-          entity.completed = true;
-          engine.sound.playUiCue('quest');
-          engine.showToast('Morrow places his collar tag against the Anchor Pedestal! Speak with Silas Wren.');
-          break;
-
-        case 'collect_locket':
-          unlockCollectible('col_shard_core');
-          entity.completed = true;
-          entity.mesh.visible = false;
-          engine.showToast('Collected Claire’s Brass Locket — stopped at 11:47 PM.');
-          break;
-
-        case 'hg_finale':
-          startDialogue(DIALOGUES.ch8_finale_choice);
+        case 'choose_heart_ending':
+          if (!p.defeatedBosses.includes('first_keeper')) {
+            engine.showToast('Defeat The First Keeper before approaching the Heart of Dawn.');
+          } else {
+            startDialogue(DIALOGUES.ch8_finale_choice);
+          }
           break;
 
         default:
@@ -524,25 +628,14 @@ export default function App() {
 
   const handleAbilityTriggered = useCallback(
     (ability: AbilityId, hitCount: number) => {
-      if (ability === 'echo') {
-        completeObjective('mq3_echo', 'mq_3');
-      } else if (ability === 'instinct' && hitCount > 0) {
-        completeObjective('mq3_totem', 'mq_3');
-      } else if (ability === 'pulse') {
-        if (progressRef.current.chapter === 4) completeObjective('mq4_pulse', 'mq_4');
-        if (progressRef.current.chapter === 6) completeObjective('mq6_bridges', 'mq_6');
-        if (progressRef.current.chapter === 8) completeObjective('mq8_catwalk', 'mq_8');
-      } else if (ability === 'recall' && hitCount > 0) {
-        if (progressRef.current.chapter === 2) completeObjective('mq2_bridge', 'mq_2');
-        if (progressRef.current.chapter === 5) completeObjective('mq5_conduit', 'mq_5');
-        if (progressRef.current.chapter === 6) completeObjective('mq6_bell', 'mq_6');
-        if (progressRef.current.chapter === 8) completeObjective('mq8_rods', 'mq_8');
+      if (ability === 'time_recall' && hitCount > 0 && progressRef.current.chapter === 3) {
+        completeObjective('rq3_plaque', 'rq_vespera_ticket');
       }
     },
     [completeObjective]
   );
 
-  // Mount Three.js engine ONCE
+  // Mount Three.js Engine
   useEffect(() => {
     const container = canvasMountRef.current;
     if (!container) return;
@@ -551,7 +644,8 @@ export default function App() {
       onHudUpdate: (snapshot) => setHud(snapshot),
       onInteract: handleWorldInteract,
       onAbilityTriggered: handleAbilityTriggered,
-      onCatastropheWhiteout: () => {},
+      onBossDefeated: handleBossDefeated,
+      onLoopCollapse: handleLoopCollapse,
     });
     engineRef.current = engine;
 
@@ -559,24 +653,20 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, [handleAbilityTriggered, handleWorldInteract]);
+  }, [handleAbilityTriggered, handleBossDefeated, handleLoopCollapse, handleWorldInteract]);
 
-  // Sync progress & settings to engine whenever React state updates
   useEffect(() => {
-    engineRef.current?.syncState(progress, settings);
+    engineRef.current?.syncProgress(progress);
+    engineRef.current?.applySettings(settings);
   }, [progress, settings]);
 
-  // Global keyboard controls for UI & dialogue
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (screenRef.current === 'title') {
-        if (e.code === 'Enter' || e.code === 'Space') {
+        if (e.code === 'Enter') {
           e.preventDefault();
-          if (latestSave) {
-            handleContinue();
-          } else {
-            handleNewGame();
-          }
+          if (latestSave) handleContinue();
+          else handleNewGame();
         }
         return;
       }
@@ -585,19 +675,19 @@ export default function App() {
         if (screenRef.current === 'playing') {
           setPauseTab('menu');
           setScreen('paused');
-          engineRef.current?.setMode({ paused: true });
+          engineRef.current?.setPaused(true);
         } else if (screenRef.current === 'paused') {
           setScreen('playing');
-          engineRef.current?.setMode({ paused: false });
+          engineRef.current?.setPaused(false);
         }
       } else if (e.code === 'KeyJ' && screenRef.current === 'playing' && dialogueQueue.length === 0) {
         setPauseTab('journal');
         setScreen('paused');
-        engineRef.current?.setMode({ paused: true });
+        engineRef.current?.setPaused(true);
       } else if (e.code === 'KeyM' && screenRef.current === 'playing' && dialogueQueue.length === 0) {
         setPauseTab('map');
         setScreen('paused');
-        engineRef.current?.setMode({ paused: true });
+        engineRef.current?.setPaused(true);
       } else if (e.code === 'Enter' && dialogueQueue.length > 0) {
         const line = dialogueQueue[dialogueIndex];
         if (line && (!line.choices || line.choices.length === 0)) {
@@ -618,8 +708,9 @@ export default function App() {
     const engine = engineRef.current;
     if (engine) {
       engine.sound.init();
-      engine.loadLevel('ashbourne', 1, false);
-      engine.setMode({ titleMode: false, paused: false });
+      engine.loadLevel('ashbourne', false);
+      engine.setTitleMode(false);
+      engine.setPaused(false);
       startDialogue(DIALOGUES.intro_wake);
     }
   };
@@ -632,8 +723,9 @@ export default function App() {
     const engine = engineRef.current;
     if (engine) {
       engine.sound.init();
-      engine.loadLevel(latest.progress.levelId, latest.progress.chapter, true);
-      engine.setMode({ titleMode: false, paused: false });
+      engine.loadLevel(latest.progress.levelId, true);
+      engine.setTitleMode(false);
+      engine.setPaused(false);
     }
   };
 
@@ -650,15 +742,13 @@ export default function App() {
       setDialogueIndex(nextIdx);
       const nextLine = dialogueQueue[nextIdx];
       engineRef.current?.sound.playUiCue('dialogue');
-      engineRef.current?.setMode({
-        cutscene: true,
-        cameraPreset: nextLine.cameraPreset || 'closeup_elias',
-      });
+      engineRef.current?.setCutscene(true, nextLine.cameraPreset || 'closeup_aeren');
     }
   };
 
   const handleSelectChoice = (choice: DialogueChoice) => {
     if (choice.endingChoice) {
+      completeObjective('mq8_choice', 'mq_8');
       finishDialogue();
       setEndingId(choice.endingChoice);
       setProgress((prev) => {
@@ -667,23 +757,23 @@ export default function App() {
         return next;
       });
       setScreen('ending');
-      engineRef.current?.setMode({ paused: true });
+      engineRef.current?.setPaused(true);
       return;
     }
     handleAdvanceDialogue();
   };
 
   const handleSaveSlot = (slot: number) => {
-    const snap = engineRef.current?.getPlayerSnapshot();
+    const engine = engineRef.current;
     const updated: PlayerProgress = {
       ...progress,
-      playerPos: snap ? snap.pos : progress.playerPos,
-      playerYaw: snap ? snap.yaw : progress.playerYaw,
+      playerPos: engine ? engine.getPlayerPosition() : progress.playerPos,
+      playerYaw: engine ? engine.getPlayerYaw() : progress.playerYaw,
     };
     setProgress(updated);
     saveToSlot(slot, updated);
     setSaveTick((t) => t + 1);
-    engineRef.current?.showToast(`Saved to Slot ${slot}`);
+    engine?.showToast(`Saved to Slot ${slot}`);
   };
 
   const handleLoadSlot = (slot: number) => {
@@ -691,31 +781,35 @@ export default function App() {
     if (!loaded) return;
     setProgress(loaded);
     setScreen('playing');
-    engineRef.current?.loadLevel(loaded.levelId, loaded.chapter, true);
-    engineRef.current?.setMode({ titleMode: false, paused: false });
+    engineRef.current?.loadLevel(loaded.levelId, true);
+    engineRef.current?.setTitleMode(false);
+    engineRef.current?.setPaused(false);
   };
 
   const handleTravelChapter = (chapter: ChapterId) => {
     const ch = CHAPTERS[chapter];
+    const weapons: WeaponId[] = chapter >= 2 ? ['dawnblade', 'sunbow', 'aegis'] : ['dawnblade', 'aegis'];
     const abilities: AbilityId[] =
-      chapter >= 4
-        ? ['recall', 'echo', 'instinct', 'pulse']
-        : chapter >= 3
-        ? ['recall', 'echo', 'instinct']
-        : chapter >= 2
-        ? ['recall']
-        : [];
+      chapter >= 5
+        ? ['spirit_sight', 'wind_surge', 'time_recall', 'light_pulse']
+        : chapter >= 4
+          ? ['spirit_sight', 'wind_surge', 'time_recall']
+          : chapter >= 3
+            ? ['spirit_sight', 'wind_surge']
+            : ['spirit_sight'];
+
     setProgress((prev) => {
       const next: PlayerProgress = {
         ...prev,
         chapter,
         levelId: ch.levelId,
+        unlockedWeapons: Array.from(new Set([...prev.unlockedWeapons, ...weapons])) as WeaponId[],
         unlockedAbilities: Array.from(new Set([...prev.unlockedAbilities, ...abilities])) as AbilityId[],
       };
       saveToSlot(0, next);
       return next;
     });
-    engineRef.current?.loadLevel(ch.levelId, chapter, false);
+    engineRef.current?.loadLevel(ch.levelId, false);
   };
 
   const activeMainQuest = INITIAL_QUESTS.find((q) => q.type === 'main' && q.chapter === progress.chapter);
@@ -723,7 +817,6 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#090b10]">
-      {/* Isolated WebGL container */}
       <div ref={canvasMountRef} className="fixed inset-0 w-full h-full" />
 
       {screen === 'title' && (
@@ -748,16 +841,16 @@ export default function App() {
           onAdvanceDialogue={handleAdvanceDialogue}
           onSelectChoice={handleSelectChoice}
           onSkipDialogue={finishDialogue}
+          onSwitchWeapon={(w) => engineRef.current?.switchWeapon(w)}
           onTriggerAbility={(id) => engineRef.current?.triggerAbility(id)}
-          onDogCommand={(cmd: DogCommand) => engineRef.current?.setDogCommand(cmd)}
-          onPetMorrow={() => {
-            engineRef.current?.petMorrow();
-            setProgress((prev) => ({ ...prev, morrowBond: Math.min(100, prev.morrowBond + 2) }));
-          }}
+          onAttackLight={() => engineRef.current?.triggerLightAttack()}
+          onAttackHeavy={() => engineRef.current?.triggerHeavyAttack()}
+          onFireBow={() => engineRef.current?.fireSunbow()}
+          onDodge={() => engineRef.current?.triggerDodgeRoll()}
           onOpenPause={(tab) => {
             setPauseTab(tab || 'menu');
             setScreen('paused');
-            engineRef.current?.setMode({ paused: true });
+            engineRef.current?.setPaused(true);
           }}
           onToggleMute={() =>
             handleUpdateSettings({ ...settings, masterVolume: settings.masterVolume > 0 ? 0 : 0.75 })
@@ -773,7 +866,7 @@ export default function App() {
           saveSlots={saveSlots}
           onResume={() => {
             setScreen('playing');
-            engineRef.current?.setMode({ paused: false });
+            engineRef.current?.setPaused(false);
           }}
           onSaveSlot={handleSaveSlot}
           onLoadSlot={handleLoadSlot}
@@ -781,8 +874,8 @@ export default function App() {
           onUpdateSettings={handleUpdateSettings}
           onMainMenu={() => {
             setScreen('title');
-            engineRef.current?.loadLevel('ashbourne', 1, false);
-            engineRef.current?.setMode({ titleMode: true, paused: true });
+            engineRef.current?.loadLevel('ashbourne', false);
+            engineRef.current?.setTitleMode(true);
           }}
         />
       )}
@@ -794,12 +887,13 @@ export default function App() {
           onReplayFinale={() => {
             setScreen('playing');
             handleTravelChapter(8);
-            engineRef.current?.setMode({ titleMode: false, paused: false });
+            engineRef.current?.setTitleMode(false);
+            engineRef.current?.setPaused(false);
           }}
           onMainMenu={() => {
             setScreen('title');
-            engineRef.current?.loadLevel('ashbourne', 1, false);
-            engineRef.current?.setMode({ titleMode: true, paused: true });
+            engineRef.current?.loadLevel('ashbourne', false);
+            engineRef.current?.setTitleMode(true);
           }}
         />
       )}

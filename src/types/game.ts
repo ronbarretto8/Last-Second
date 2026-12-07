@@ -4,21 +4,31 @@ export type ChapterId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type LevelId =
   | 'ashbourne'
-  | 'greyline'
   | 'hollow_pines'
+  | 'greyline'
   | 'stillwater'
   | 'summit'
+  | 'hourglass'
   | 'fracture'
-  | 'ashbourne_dawn'
-  | 'hourglass';
+  | 'final_hour';
 
-export type DogCommand = 'follow' | 'stay' | 'investigate' | 'track' | 'interact';
+export type WeaponId = 'dawnblade' | 'sunbow' | 'aegis';
 
-export type DogIdlePose = 'stand' | 'sit' | 'lie' | 'sniff' | 'alert';
+export type AbilityId = 'spirit_sight' | 'time_recall' | 'wind_surge' | 'light_pulse';
 
-export type AbilityId = 'recall' | 'echo' | 'instinct' | 'pulse';
+export type EndingId = 'the_last_second' | 'the_perfect_morning' | 'the_empty_sky';
 
-export type EndingId = 'world_without_yesterday' | 'perfect_loop' | 'last_memory';
+export type TimePhase = 'day' | 'sunset' | 'night' | 'collapse';
+
+export type BossId =
+  | 'watcher'
+  | 'rootbound'
+  | 'conductor'
+  | 'drowned_king'
+  | 'starless_sentinel'
+  | 'hollow_experiment'
+  | 'wanderer'
+  | 'first_keeper';
 
 export interface DialogueChoice {
   label: string;
@@ -26,13 +36,21 @@ export interface DialogueChoice {
   setFlag?: string;
   endingChoice?: EndingId;
   rewardMemory?: string;
+  advanceCycleMinutes?: number;
 }
 
 export interface DialogueLine {
   speaker: string;
   role?: string;
   text: string;
-  cameraPreset?: 'closeup_npc' | 'closeup_elias' | 'closeup_morrow' | 'wide_overlook' | 'clock_tower' | 'hourglass_core';
+  cameraPreset?:
+    | 'closeup_npc'
+    | 'closeup_aeren'
+    | 'closeup_lyra'
+    | 'wide_overlook'
+    | 'clock_tower'
+    | 'heart_of_dawn'
+    | 'boss_intro';
   choices?: DialogueChoice[];
 }
 
@@ -45,12 +63,13 @@ export interface QuestObjective {
 export interface QuestDefinition {
   id: string;
   title: string;
-  type: 'main' | 'side';
+  type: 'main' | 'remnant';
   chapter: ChapterId;
   regionName: string;
+  remnantName?: string;
   description: string;
   reward: string;
-  affectsEnding?: boolean;
+  affectsLoop?: boolean;
   objectives: QuestObjective[];
 }
 
@@ -73,7 +92,7 @@ export interface MemoryEntry {
 export interface CollectibleItem {
   id: string;
   title: string;
-  category: 'photograph' | 'recording' | 'shard';
+  category: 'mural' | 'memory_shard' | 'keeper_log' | 'relic';
   levelId: LevelId;
   description: string;
 }
@@ -90,26 +109,28 @@ export interface GameSettings {
 }
 
 export interface AbilityUpgrades {
-  recallDurationBonus: number; // +seconds
-  pulseRadiusBonus: number;
-  instinctRangeBonus: number;
-  echoClarityLevel: number;
+  bladeDamageBonus: number;
+  bowDamageBonus: number;
+  staminaMaxBonus: number;
+  recallRangeBonus: number;
 }
 
 export interface PlayerProgress {
   chapter: ChapterId;
   levelId: LevelId;
+  loopCount: number;
   unlockedChapters: ChapterId[];
+  unlockedWeapons: WeaponId[];
+  activeWeapon: WeaponId;
   unlockedAbilities: AbilityId[];
   abilityUpgrades: AbilityUpgrades;
   completedQuests: string[];
-  activeSideQuests: string[];
   completedObjectives: string[];
+  defeatedBosses: BossId[];
   collectedIds: string[];
   unlockedMemories: string[];
   flags: Record<string, boolean>;
-  morrowBond: number; // 0-100
-  morrowMemoryIntegrity: number; // Drops as story unfolds, meaningful in Ch7-8
+  lyraTrust: number; // 0-100
   playerPos: [number, number, number];
   playerYaw: number;
   savedAt: string;
@@ -122,6 +143,7 @@ export interface SaveSlotSummary {
   exists: boolean;
   chapter?: ChapterId;
   regionName?: string;
+  loopCount?: number;
   savedAt?: string;
   playTimeSeconds?: number;
 }
@@ -130,28 +152,47 @@ export interface InteractPrompt {
   id: string;
   label: string;
   sublabel?: string;
-  kind: 'npc' | 'object' | 'puzzle' | 'collectible' | 'portal' | 'dog';
+  kind: 'npc' | 'remnant' | 'door' | 'object' | 'puzzle' | 'collectible' | 'portal' | 'shrine';
 }
 
 export interface AbilityCooldowns {
-  recall: number;
-  echo: number;
-  instinct: number;
-  pulse: number;
+  spirit_sight: number;
+  time_recall: number;
+  wind_surge: number;
+  light_pulse: number;
+}
+
+export interface BossHudState {
+  id: BossId;
+  name: string;
+  title: string;
+  hp: number;
+  maxHp: number;
+  stagger: number;
+  maxStagger: number;
+  phase: number;
+  hint: string;
 }
 
 export interface HudSnapshot {
   regionName: string;
   chapterTitle: string;
+  interiorName: string | null;
   cycleClock: string;
-  loopInstability: number; // 0 to 1
-  dogCommand: DogCommand;
-  dogStateText: string;
-  dogDistance: number;
+  cycleMinutes: number; // 480 (8:00 AM) to 1427 (11:47 PM)
+  timePhase: TimePhase;
+  loopCount: number;
+  hp: number;
+  maxHp: number;
+  stamina: number;
+  maxStamina: number;
+  isGliding: boolean;
+  isBlocking: boolean;
   isCrouching: boolean;
-  isSprinting: boolean;
+  activeWeapon: WeaponId;
   activePrompt: InteractPrompt | null;
   cooldowns: AbilityCooldowns;
   activeAbility: AbilityId | null;
+  boss: BossHudState | null;
   toastMessage: string | null;
 }

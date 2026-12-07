@@ -10,6 +10,7 @@ import {
   Play,
   Sliders,
   Sparkles,
+  Skull,
   Users,
 } from 'lucide-react';
 import {
@@ -43,6 +44,14 @@ interface PauseModalProps {
   onMainMenu: () => void;
 }
 
+function fmtMinutes(m: number): string {
+  const h24 = Math.floor(m / 60);
+  const mins = m % 60;
+  const ap = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${String(h12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ap}`;
+}
+
 export const PauseModal: React.FC<PauseModalProps> = ({
   initialTab,
   progress,
@@ -56,29 +65,25 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onMainMenu,
 }) => {
   const [tab, setTab] = useState<PauseTab>(initialTab);
-  const [journalSection, setJournalSection] = useState<'main' | 'side' | 'characters' | 'memories' | 'clues'>('main');
+  const [journalSection, setJournalSection] = useState<'main' | 'remnant' | 'characters' | 'memories' | 'clues'>('main');
   const [selectedMapChapter, setSelectedMapChapter] = useState<ChapterId>(progress.chapter);
 
   const mainQuests = INITIAL_QUESTS.filter((q) => q.type === 'main');
-  const sideQuests = INITIAL_QUESTS.filter((q) => q.type === 'side');
+  const remnantQuests = INITIAL_QUESTS.filter((q) => q.type === 'remnant');
 
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center p-4 md:p-8"
-      style={{ backgroundColor: 'rgba(7, 11, 20, 0.9)' }}
+      style={{ backgroundColor: 'rgba(7, 11, 20, 0.92)' }}
     >
       <div
         className="w-full max-w-5xl h-[86vh] border border-amber-300/40 rounded-xl flex flex-col overflow-hidden shadow-2xl"
-        style={{
-          background: 'linear-gradient(170deg, rgba(16, 23, 38, 0.98) 0%, rgba(10, 14, 24, 0.99) 100%)',
-          boxShadow: '0 24px 60px rgba(3, 6, 14, 0.8), inset 0 1px 0 rgba(255, 224, 166, 0.16)',
-        }}
+        style={{ background: 'linear-gradient(170deg, rgba(16, 23, 38, 0.98) 0%, rgba(10, 14, 24, 0.99) 100%)' }}
       >
-        {/* Header Navigation */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-700/70 bg-slate-900/55">
           <div>
             <div className="text-[11px] uppercase tracking-widest text-amber-300 font-semibold">
-              {CHAPTERS[progress.chapter].title}
+              {CHAPTERS[progress.chapter].title} · Loop #{progress.loopCount}
             </div>
             <h2 className="text-lg font-serif-display text-amber-50">
               {CHAPTERS[progress.chapter].regionName}
@@ -90,7 +95,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               [
                 { id: 'menu', label: 'Pause', icon: <Play className="w-3.5 h-3.5" /> },
                 { id: 'journal', label: 'Journal', icon: <BookOpen className="w-3.5 h-3.5" /> },
-                { id: 'map', label: 'Map', icon: <Compass className="w-3.5 h-3.5" /> },
+                { id: 'map', label: 'Elarion Sky Map', icon: <Compass className="w-3.5 h-3.5" /> },
                 { id: 'save', label: 'Save / Load', icon: <HardDrive className="w-3.5 h-3.5" /> },
                 { id: 'settings', label: 'Settings', icon: <Sliders className="w-3.5 h-3.5" /> },
               ] as const
@@ -100,8 +105,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 onClick={() => setTab(item.id)}
                 className={`px-3.5 py-1.5 rounded-md text-xs flex items-center gap-1.5 border cursor-pointer transition-colors ${
                   tab === item.id
-                    ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-amber-200 font-bold shadow-sm'
-                    : 'bg-slate-900/90 text-slate-200 border-slate-700 hover:border-amber-300/50 hover:text-amber-50'
+                    ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-amber-200 font-bold'
+                    : 'bg-slate-900/90 text-slate-200 border-slate-700 hover:border-amber-300/50'
                 }`}
               >
                 {item.icon}
@@ -111,45 +116,44 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           </div>
         </div>
 
-        {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-6">
           {tab === 'menu' && (
             <div className="max-w-md mx-auto py-8 flex flex-col gap-3">
               <button
                 onClick={onResume}
-                className="w-full py-3.5 px-5 rounded-lg bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-bold text-sm uppercase tracking-wider cursor-pointer shadow-lg"
+                className="w-full py-3.5 px-5 rounded-lg bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-bold text-sm uppercase tracking-wider cursor-pointer shadow-lg"
               >
-                Resume Game
+                Resume Journey
               </button>
               <button
                 onClick={() => setTab('journal')}
-                className="w-full py-3 px-5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-300/25 hover:border-amber-300/60 text-amber-50 text-sm text-left cursor-pointer transition-colors"
+                className="w-full py-3 px-5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-300/25 text-amber-50 text-sm text-left cursor-pointer"
               >
-                Journal &amp; Investigation
+                Journal, Remnants &amp; Bosses
               </button>
               <button
                 onClick={() => setTab('map')}
-                className="w-full py-3 px-5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-300/25 hover:border-amber-300/60 text-amber-50 text-sm text-left cursor-pointer transition-colors"
+                className="w-full py-3 px-5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-300/25 text-amber-50 text-sm text-left cursor-pointer"
               >
-                Ashbourne Valley Map &amp; Chapter Select
+                Elarion Floating Islands Map
               </button>
               <button
                 onClick={() => setTab('save')}
-                className="w-full py-3 px-5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-300/25 hover:border-amber-300/60 text-amber-50 text-sm text-left cursor-pointer transition-colors"
+                className="w-full py-3 px-5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-300/25 text-amber-50 text-sm text-left cursor-pointer"
               >
                 Save / Load Progress
               </button>
               <button
                 onClick={() => setTab('settings')}
-                className="w-full py-3 px-5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-300/25 hover:border-amber-300/60 text-amber-50 text-sm text-left cursor-pointer transition-colors"
+                className="w-full py-3 px-5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-300/25 text-amber-50 text-sm text-left cursor-pointer"
               >
                 Audio, Graphics &amp; Controls
               </button>
               <button
                 onClick={onMainMenu}
-                className="w-full py-3 px-5 rounded-lg bg-slate-950/90 hover:bg-rose-950/50 border border-slate-800 text-slate-300 hover:text-rose-200 text-sm text-left flex items-center gap-2 mt-4 cursor-pointer transition-colors"
+                className="w-full py-3 px-5 rounded-lg bg-slate-950/90 hover:bg-rose-950/50 border border-slate-800 text-slate-300 hover:text-rose-200 text-sm text-left flex items-center gap-2 mt-4 cursor-pointer"
               >
-                <Home className="w-4 h-4" /> Return to Main Menu
+                <Home className="w-4 h-4" /> Return to Title Screen
               </button>
             </div>
           )}
@@ -159,20 +163,20 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <div className="flex flex-wrap gap-2 border-b border-slate-700/70 pb-3">
                 {(
                   [
-                    { id: 'main', label: 'Main Story' },
-                    { id: 'side', label: 'Side Quests (8)' },
+                    { id: 'main', label: 'Main Chapters (8)' },
+                    { id: 'remnant', label: 'The Remnants (5)' },
                     { id: 'characters', label: 'Characters' },
                     { id: 'memories', label: 'Memories' },
-                    { id: 'clues', label: 'Collectibles & Clues' },
+                    { id: 'clues', label: 'Relics & Logs' },
                   ] as const
                 ).map((s) => (
                   <button
                     key={s.id}
                     onClick={() => setJournalSection(s.id)}
-                    className={`px-3.5 py-1.5 rounded-md text-xs cursor-pointer transition-colors ${
+                    className={`px-3.5 py-1.5 rounded-md text-xs cursor-pointer ${
                       journalSection === s.id
                         ? 'bg-cyan-500/25 text-cyan-100 border border-cyan-300/70 font-medium'
-                        : 'bg-slate-900/80 text-slate-300 border border-slate-700/80 hover:text-amber-100'
+                        : 'bg-slate-900/80 text-slate-300 border border-slate-700/80'
                     }`}
                   >
                     {s.label}
@@ -180,9 +184,9 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 ))}
               </div>
 
-              {(journalSection === 'main' || journalSection === 'side') && (
+              {(journalSection === 'main' || journalSection === 'remnant') && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {(journalSection === 'main' ? mainQuests : sideQuests).map((q) => {
+                  {(journalSection === 'main' ? mainQuests : remnantQuests).map((q) => {
                     const isDone = progress.completedQuests.includes(q.id);
                     const unlocked = progress.unlockedChapters.includes(q.chapter);
                     return (
@@ -192,14 +196,14 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                           isDone
                             ? 'bg-emerald-950/25 border-emerald-500/45'
                             : unlocked
-                            ? 'bg-slate-900/75 border-amber-300/30'
-                            : 'bg-slate-950/70 border-slate-800 opacity-55'
+                              ? 'bg-slate-900/75 border-amber-300/30'
+                              : 'bg-slate-950/70 border-slate-800 opacity-55'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <div className="text-[10px] uppercase tracking-widest text-amber-300 font-semibold">
-                              Ch.{q.chapter} · {q.regionName}
+                              Ch.{q.chapter} · {q.regionName} {q.remnantName ? `· ${q.remnantName}` : ''}
                             </div>
                             <h3 className="text-sm font-semibold text-amber-50 mt-0.5">{q.title}</h3>
                           </div>
@@ -208,9 +212,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                               <CheckCircle2 className="w-3.5 h-3.5" /> Complete
                             </span>
                           ) : (
-                            <span className="text-[11px] text-slate-400">
-                              {unlocked ? 'Active' : 'Locked'}
-                            </span>
+                            <span className="text-[11px] text-slate-400">{unlocked ? 'Active' : 'Locked'}</span>
                           )}
                         </div>
                         <p className="text-xs text-slate-200/90 mt-2 leading-relaxed">{q.description}</p>
@@ -246,13 +248,13 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                       <div key={ch.id} className="p-4 rounded-lg bg-slate-900/75 border border-amber-300/25">
                         <div className="flex items-center gap-2">
                           <Users className="w-4 h-4 text-amber-300" />
-                          <h3 className="text-sm font-semibold text-amber-50">
-                            {known ? ch.name : 'Unknown Contact'}
-                          </h3>
+                          <h3 className="text-sm font-semibold text-amber-50">{known ? ch.name : 'Unknown Figure'}</h3>
                         </div>
-                        <div className="text-[11px] text-cyan-300 mt-0.5">{known ? ch.role : `Discovered in Chapter ${ch.unlockedAtChapter}`}</div>
+                        <div className="text-[11px] text-cyan-300 mt-0.5">
+                          {known ? ch.role : `Revealed in Chapter ${ch.unlockedAtChapter}`}
+                        </div>
                         <p className="text-xs text-slate-200 mt-2 leading-relaxed">
-                          {known ? ch.summary : 'Continue exploring Ashbourne to learn more about this person.'}
+                          {known ? ch.summary : 'Explore further across Elarion to uncover this story.'}
                         </p>
                       </div>
                     );
@@ -276,10 +278,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                           <span>{unlocked ? mem.source : `Chapter ${mem.chapter} Memory`}</span>
                         </div>
                         <h3 className="text-sm font-semibold text-amber-50 mt-1">
-                          {unlocked ? mem.title : 'Locked Temporal Memory'}
+                          {unlocked ? mem.title : 'Sealed Memory'}
                         </h3>
                         <p className="text-xs text-slate-200 mt-2 leading-relaxed">
-                          {unlocked ? mem.text : 'Uncover side quests and recordings to restore this memory.'}
+                          {unlocked ? mem.text : 'Aid Remnants and search ancient vaults to restore this memory.'}
                         </p>
                       </div>
                     );
@@ -302,10 +304,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                           {col.category} · {col.levelId.replace('_', ' ')}
                         </div>
                         <div className="text-sm font-semibold text-amber-50 mt-0.5">
-                          {found ? col.title : 'Uncollected Item'}
+                          {found ? col.title : 'Undiscovered Relic'}
                         </div>
                         <div className="text-xs text-slate-300 mt-1">
-                          {found ? col.description : 'Use Morrow’s Instinct (T) while exploring this region.'}
+                          {found ? col.description : 'Use Spirit Sight (T) to locate hidden relics and logs.'}
                         </div>
                       </div>
                     );
@@ -319,37 +321,32 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full">
               <div
                 className="lg:col-span-2 relative rounded-xl border border-amber-300/35 min-h-[360px] overflow-hidden p-4"
-                style={{ background: 'radial-gradient(circle at 55% 45%, #192b3f 0%, #0f1827 100%)' }}
+                style={{ background: 'radial-gradient(circle at 50% 45%, #1d3554 0%, #0d1626 100%)' }}
               >
                 <svg viewBox="0 0 100 100" className="w-full h-full">
-                  {/* Topographic contour lines & lake */}
-                  <ellipse cx="75" cy="68" rx="16" ry="12" fill="rgba(41, 128, 165, 0.48)" stroke="rgba(94, 219, 255, 0.45)" strokeWidth="0.5" />
-                  <path d="M 10 80 Q 35 55 55 58 T 90 32" fill="none" stroke="rgba(255, 207, 119, 0.35)" strokeWidth="0.7" strokeDasharray="1.6 1.4" />
-                  <path d="M 24 42 L 46 58 L 74 66" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="0.5" />
-                  <path d="M 46 58 L 64 20 L 82 34" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="0.5" />
+                  {/* Sky cloud wisps & island air-paths */}
+                  <ellipse cx="75" cy="64" rx="14" ry="9" fill="rgba(56, 152, 198, 0.35)" stroke="rgba(120, 224, 255, 0.45)" strokeWidth="0.4" />
+                  <path d="M 48 60 L 24 68 L 22 38 L 75 64 L 64 18 L 78 35 L 48 42 L 50 12" fill="none" stroke="rgba(255, 212, 128, 0.35)" strokeWidth="0.6" strokeDasharray="1.5 1.5" />
 
                   {(Object.keys(CHAPTERS).map(Number) as ChapterId[]).map((cid) => {
                     const ch = CHAPTERS[cid];
                     const unlocked = progress.unlockedChapters.includes(cid);
                     const isCurrent = progress.chapter === cid;
                     const isSelected = selectedMapChapter === cid;
+                    const bossDead = progress.defeatedBosses.includes(ch.bossId);
                     return (
-                      <g
-                        key={cid}
-                        onClick={() => setSelectedMapChapter(cid)}
-                        className="cursor-pointer"
-                      >
+                      <g key={cid} onClick={() => setSelectedMapChapter(cid)} className="cursor-pointer">
                         <circle
                           cx={ch.mapCoords.x}
                           cy={ch.mapCoords.y}
-                          r={isSelected ? 3.4 : 2.4}
-                          fill={isCurrent ? '#5edbff' : unlocked ? '#ffcf77' : '#4b5563'}
+                          r={isSelected ? 4.2 : 3.2}
+                          fill={isCurrent ? '#5edbff' : bossDead ? '#4ade80' : unlocked ? '#ffcf77' : '#4b5563'}
                           stroke="#0b0e15"
                           strokeWidth="0.65"
                         />
                         <text
                           x={ch.mapCoords.x}
-                          y={ch.mapCoords.y - 3.8}
+                          y={ch.mapCoords.y - 4.8}
                           textAnchor="middle"
                           fontSize="2.7"
                           fill={unlocked ? '#fff6e8' : '#78716c'}
@@ -362,7 +359,6 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 </svg>
               </div>
 
-              {/* Selected Region Panel */}
               <div className="bg-slate-900/80 border border-amber-300/30 rounded-xl p-5 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-amber-300 font-semibold">
@@ -372,8 +368,15 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   <h3 className="text-base font-serif-display text-amber-50 mt-1">
                     {CHAPTERS[selectedMapChapter].regionName}
                   </h3>
-                  <div className="text-xs text-cyan-300 mt-0.5 tabular-nums">
-                    Cycle Time: {CHAPTERS[selectedMapChapter].cycleClock}
+                  <div className="text-xs text-cyan-300 mt-1 tabular-nums">
+                    Starts: {fmtMinutes(CHAPTERS[selectedMapChapter].startMinutes)}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-rose-300 mt-1">
+                    <Skull className="w-3.5 h-3.5" />
+                    <span>
+                      Boss: {CHAPTERS[selectedMapChapter].bossName}{' '}
+                      {progress.defeatedBosses.includes(CHAPTERS[selectedMapChapter].bossId) ? '(Defeated)' : ''}
+                    </span>
                   </div>
                   <p className="text-xs text-slate-200 mt-3 leading-relaxed">
                     {CHAPTERS[selectedMapChapter].description}
@@ -387,16 +390,12 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                         onTravelChapter(selectedMapChapter);
                         onResume();
                       }}
-                      className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider cursor-pointer shadow"
+                      className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-bold text-xs uppercase tracking-wider cursor-pointer"
                     >
-                      {progress.chapter === selectedMapChapter
-                        ? 'Return to Region'
-                        : `Travel to Chapter ${selectedMapChapter}`}
+                      {progress.chapter === selectedMapChapter ? 'Return to Island' : `Glide to Chapter ${selectedMapChapter}`}
                     </button>
                   ) : (
-                    <div className="text-xs text-slate-400">
-                      Complete earlier story chapters to unlock this region.
-                    </div>
+                    <div className="text-xs text-slate-400">Defeat earlier Guardians to unlock this island.</div>
                   )}
                 </div>
               </div>
@@ -405,9 +404,6 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
           {tab === 'save' && (
             <div className="max-w-2xl mx-auto space-y-3">
-              <p className="text-xs text-slate-300 mb-4">
-                Your progress persists automatically across sessions. Save or load from any slot below.
-              </p>
               {saveSlots.map((s) => (
                 <div
                   key={s.slot}
@@ -419,10 +415,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                     </div>
                     {s.exists ? (
                       <div className="text-xs text-slate-200 mt-1">
-                        Chapter {s.chapter} · {s.regionName} ·{' '}
-                        <span className="text-slate-400">
-                          {new Date(s.savedAt!).toLocaleString()}
-                        </span>
+                        Chapter {s.chapter} · Loop #{s.loopCount ?? 1} · {s.regionName} ·{' '}
+                        <span className="text-slate-400">{new Date(s.savedAt!).toLocaleString()}</span>
                       </div>
                     ) : (
                       <div className="text-xs text-slate-500 mt-1">Empty Slot</div>
@@ -432,7 +426,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                     {s.slot !== 0 && (
                       <button
                         onClick={() => onSaveSlot(s.slot)}
-                        className="px-3.5 py-1.5 rounded-md bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-md bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 text-xs font-bold cursor-pointer"
                       >
                         Save Here
                       </button>
@@ -477,7 +471,6 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   />
                 </label>
               ))}
-
               <label className="block pt-2">
                 <div className="flex justify-between mb-1 text-amber-50/90">
                   <span>Camera Sensitivity</span>
@@ -493,9 +486,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   className="w-full accent-amber-400"
                 />
               </label>
-
               <div className="flex items-center justify-between pt-2">
-                <span className="text-amber-50/90">Subtitles &amp; Dialogue Prompts</span>
+                <span className="text-amber-50/90">Subtitles &amp; Dialogue</span>
                 <button
                   onClick={() => onUpdateSettings({ ...settings, showSubtitles: !settings.showSubtitles })}
                   className="px-3 py-1 rounded-md bg-slate-800 border border-amber-300/35 text-amber-50 cursor-pointer"
@@ -504,16 +496,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 </button>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-amber-50/90">Invert Camera Y-Axis</span>
-                <button
-                  onClick={() => onUpdateSettings({ ...settings, invertY: !settings.invertY })}
-                  className="px-3 py-1 rounded-md bg-slate-800 border border-amber-300/35 text-amber-50 cursor-pointer"
-                >
-                  {settings.invertY ? 'Inverted' : 'Standard'}
-                </button>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-amber-50/90">Graphics Shadows</span>
+                <span className="text-amber-50/90">Graphics Quality</span>
                 <button
                   onClick={() =>
                     onUpdateSettings({
@@ -548,7 +531,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
   onMainMenu,
 }) => {
   const details = ENDINGS[endingId];
-  const sideCompleted = INITIAL_QUESTS.filter((q) => q.type === 'side' && progress.completedQuests.includes(q.id)).length;
+  const remnantsAided = INITIAL_QUESTS.filter((q) => q.type === 'remnant' && progress.completedQuests.includes(q.id)).length;
 
   return (
     <div
@@ -557,10 +540,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
     >
       <div
         className="max-w-2xl w-full border border-amber-300/45 rounded-xl p-8 space-y-6 shadow-2xl"
-        style={{
-          background: 'linear-gradient(170deg, rgba(17, 24, 40, 0.98) 0%, rgba(10, 14, 24, 0.98) 100%)',
-          boxShadow: '0 24px 60px rgba(3, 6, 14, 0.85), inset 0 1px 0 rgba(255, 224, 166, 0.18)',
-        }}
+        style={{ background: 'linear-gradient(170deg, rgba(17, 24, 40, 0.98) 0%, rgba(10, 14, 24, 0.98) 100%)' }}
       >
         <div>
           <div className="text-xs uppercase tracking-[0.25em] text-amber-300 font-semibold">The Last Second · Epilogue</div>
@@ -576,25 +556,25 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
 
         <div className="grid grid-cols-3 gap-3 text-center text-xs">
           <div className="p-3 rounded-lg bg-slate-900/90 border border-amber-300/25">
-            <div className="text-slate-400">Side Quests</div>
-            <div className="text-base font-semibold text-amber-300 tabular-nums mt-0.5">{sideCompleted} / 8</div>
+            <div className="text-slate-400">Remnants Freed</div>
+            <div className="text-base font-semibold text-amber-300 tabular-nums mt-0.5">{remnantsAided} / 5</div>
           </div>
           <div className="p-3 rounded-lg bg-slate-900/90 border border-cyan-300/25">
-            <div className="text-slate-400">Collectibles</div>
+            <div className="text-slate-400">Guardians Defeated</div>
             <div className="text-base font-semibold text-cyan-300 tabular-nums mt-0.5">
-              {progress.collectedIds.length} / {COLLECTIBLES.length}
+              {progress.defeatedBosses.length} / 8
             </div>
           </div>
           <div className="p-3 rounded-lg bg-slate-900/90 border border-emerald-300/25">
-            <div className="text-slate-400">Morrow Bond</div>
-            <div className="text-base font-semibold text-emerald-300 tabular-nums mt-0.5">{progress.morrowBond}%</div>
+            <div className="text-slate-400">Loops Survived</div>
+            <div className="text-base font-semibold text-emerald-300 tabular-nums mt-0.5">#{progress.loopCount}</div>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-3 pt-2">
           <button
             onClick={onReplayFinale}
-            className="px-5 py-2.5 rounded-lg bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider cursor-pointer shadow"
+            className="px-5 py-2.5 rounded-lg bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-bold text-xs uppercase tracking-wider cursor-pointer"
           >
             Replay Chapter VIII (Explore Other Endings)
           </button>

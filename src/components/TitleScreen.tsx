@@ -21,7 +21,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none">
-      {/* Subtle left-side warm-indigo gradient scrim for crisp legibility over bright stylised Ashbourne */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -32,7 +31,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       <div className="relative z-10 flex-1 flex items-center px-8 md:px-16">
         <div className="max-w-lg pointer-events-auto">
-          {/* Bespoke SVG Title Lockup */}
           <div className="mb-8">
             <svg viewBox="0 0 430 124" className="w-80 md:w-[420px] h-auto" aria-label="The Last Second">
               <defs>
@@ -42,10 +40,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <stop offset="100%" stopColor="#5eead4" />
                 </linearGradient>
               </defs>
-              {/* Fractured Chronometer Emblem */}
               <circle cx="42" cy="60" r="30" fill="rgba(14, 21, 36, 0.72)" stroke="url(#clockGrad)" strokeWidth="2.6" strokeDasharray="146 14" />
               <circle cx="42" cy="60" r="22" fill="none" stroke="rgba(255, 224, 166, 0.28)" strokeWidth="1.2" />
-              {/* Hands fixed at 11:47 */}
               <line x1="42" y1="60" x2="36" y2="42" stroke="#fff7e8" strokeWidth="2.6" strokeLinecap="round" />
               <line x1="42" y1="60" x2="23" y2="55" stroke="#5edbff" strokeWidth="2.4" strokeLinecap="round" />
               <circle cx="42" cy="60" r="3.4" fill="#ffcf77" />
@@ -59,7 +55,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 letterSpacing="5"
                 fontFamily="ui-sans-serif, system-ui, sans-serif"
               >
-                ASHBOURNE · 11:47 PM
+                ELARION · 11:47 PM
               </text>
               <text
                 x="86"
@@ -75,7 +71,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <line x1="88" y1="92" x2="404" y2="92" stroke="url(#clockGrad)" strokeWidth="1.2" strokeOpacity="0.55" />
             </svg>
             <p className="mt-2.5 text-sm text-amber-50/90 max-w-md leading-relaxed">
-              Every day in Ashbourne ends in white fire at 11:47 PM. Everyone forgets when morning returns—except Morrow.
+              Above an endless sea of clouds, Elarion resets every night at 11:47 PM. Glide across floating islands as Aeren, uncover The Remnants, and decide whether tomorrow arrives.
             </p>
           </div>
 
@@ -86,7 +82,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   onClick={onContinue}
                   className="w-full text-left px-5 py-3.5 rounded-lg bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-bold transition-colors cursor-pointer shadow-xl border border-amber-200/70"
                 >
-                  <div className="text-sm uppercase tracking-wider">Continue Journey</div>
+                  <div className="text-sm uppercase tracking-wider">Continue Journey (Loop #{latestSave.progress.loopCount})</div>
                   <div className="text-xs text-slate-900/85 font-medium mt-0.5">
                     {CHAPTERS[latestSave.progress.chapter]?.title}
                   </div>
@@ -181,7 +177,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   />
                 </label>
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-amber-50/90">Graphics Shadows</span>
+                  <span className="text-amber-50/90">Graphics Quality</span>
                   <button
                     onClick={() =>
                       onUpdateSettings({
@@ -213,18 +209,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </button>
               </div>
               <p className="font-serif-display text-sm text-amber-50">THE LAST SECOND</p>
-              <p>An Original Cinematic 3D Adventure built with Three.js, React, and Procedural Web Audio.</p>
+              <p>A cinematic 3D fantasy adventure set in the floating islands of Elarion.</p>
               <p className="text-slate-300/85">
-                Starring Elias Vane &amp; Morrow. Eight interconnected chapters, eight narrative side quests, and three branching endings.
+                Starring Aeren &amp; Lyra. Featuring eight floating-island chapters, eight multi-phase Bosses, Remnant stories, and three branching endings.
               </p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Single flat control-hint line */}
       <div className="relative z-10 px-8 md:px-16 pb-6 text-xs tracking-wider text-amber-100/80">
-        WASD Move · Mouse Drag Look · Space Jump · Shift Sprint · C Crouch · E Interact · Q/R/T/G Temporal Abilities · 1–5 Morrow · Esc Menu
+        WASD Move · Mouse Drag Look · 2×Space Cloak Glide · F Strike · G Heavy · R Bow · C Parry · Shift Dodge · E Interact/Door · T/V/B/N Abilities · Esc Menu
       </div>
     </div>
   );

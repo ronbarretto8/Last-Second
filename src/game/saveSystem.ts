@@ -1,14 +1,14 @@
 import { CHAPTERS } from '../data/storyData';
 import { GameSettings, PlayerProgress, SaveSlotSummary } from '../types/game';
 
-const SETTINGS_KEY = 'the_last_second_settings_v1';
-const SLOT_PREFIX = 'the_last_second_slot_v1_';
-const LAST_SLOT_KEY = 'the_last_second_last_slot_v1';
+const SETTINGS_KEY = 'the_last_second_elarion_settings_v2';
+const SLOT_PREFIX = 'the_last_second_elarion_slot_v2_';
+const LAST_SLOT_KEY = 'the_last_second_elarion_last_v2';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   masterVolume: 0.75,
   musicVolume: 0.65,
-  sfxVolume: 0.8,
+  sfxVolume: 0.82,
   ambienceVolume: 0.6,
   cameraSensitivity: 1.0,
   graphicsQuality: 'high',
@@ -20,24 +20,26 @@ export function createInitialProgress(): PlayerProgress {
   return {
     chapter: 1,
     levelId: 'ashbourne',
+    loopCount: 1,
     unlockedChapters: [1],
-    unlockedAbilities: [],
+    unlockedWeapons: ['dawnblade', 'aegis'],
+    activeWeapon: 'dawnblade',
+    unlockedAbilities: ['spirit_sight'],
     abilityUpgrades: {
-      recallDurationBonus: 0,
-      pulseRadiusBonus: 0,
-      instinctRangeBonus: 0,
-      echoClarityLevel: 1,
+      bladeDamageBonus: 0,
+      bowDamageBonus: 0,
+      staminaMaxBonus: 0,
+      recallRangeBonus: 0,
     },
     completedQuests: [],
-    activeSideQuests: ['sq_missing_photo', 'sq_broken_clock'],
     completedObjectives: [],
+    defeatedBosses: [],
     collectedIds: [],
     unlockedMemories: [],
     flags: {},
-    morrowBond: 65,
-    morrowMemoryIntegrity: 100,
-    playerPos: [-18, 0, 22],
-    playerYaw: 0.4,
+    lyraTrust: 40,
+    playerPos: [-14, 0.2, 22],
+    playerYaw: 0.35,
     savedAt: new Date().toISOString(),
     playTimeSeconds: 0,
   };
@@ -57,7 +59,7 @@ export function saveSettings(settings: GameSettings): void {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
-    // ignore storage quota errors
+    // ignore storage errors
   }
 }
 
@@ -110,6 +112,7 @@ export function getSaveSlotSummaries(): SaveSlotSummary[] {
       exists: true,
       chapter: data.chapter,
       regionName: CHAPTERS[data.chapter]?.regionName || 'Ashbourne',
+      loopCount: data.loopCount || 1,
       savedAt: data.savedAt,
       playTimeSeconds: data.playTimeSeconds,
     };
